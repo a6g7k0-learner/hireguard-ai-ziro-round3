@@ -1,67 +1,69 @@
-# HireGuard AI — Ziro FDE Round 3
+# 🛡️ HireGuard AI – Candidate Flight-Risk Prediction & Retention Platform
 
-**Candidate flight-risk prediction and retention-support platform.** Predict early, understand why, recommend intelligently, and retain proactively.
+> **Predict early. Understand why. Recommend intelligently. Retain proactively.**
 
-> **Demo-data notice:** All included candidate and interaction data is synthetic. Metrics measured on synthetic data do not establish real-world accuracy.
+Indian tech employers lose 30–40% of accepted offers during the 30–90-day notice period. HireGuard AI scores every accepted candidate's
+dropout risk, explains it, detects early-warning signals in their messages, proposes retention actions, and **waits for a human to approve**.
 
-## Workflow
+⚠️ **All data is synthetic.** Model metrics on synthetic data do not establish real-world accuracy.
 
-`CSV ingestion → validation → feature engineering → ML prediction → explanation → trigger detection → retention recommendation → human approval → action tracking`
+## What it does (end-to-end workflow)
+`CSV ingestion → validation → feature engineering → ML prediction → explanation → trigger detection → agent decision → retention recommendation → human approval → action tracking → risk re-assessment`
 
-## Main capabilities
-
-- Candidate flight-risk scoring with Low / Medium / High bands
-- Early-warning trigger detection from candidate interactions
-- Explainable model factors and batch analytics
-- Retention recommendations and recruiter/manager message drafts
-- Human approval gate before consequential actions
-- Counter-offer scenario simulator (illustrative, not calibrated)
-- Streamlit dashboard with nine pages
-- SQLite storage and audit history
-- Optional LLM integration; rule-based fallback works without an API key
+| Capability | Where |
+|---|---|
+| Touchpoint tracking (response latency, missed syncs, counter-offer questions) | `ml/feature_engineering.py`, `core/trigger_detector.py` |
+| Flight Risk (Low/Medium/High, configurable thresholds, refuses on thin data) | `core/risk_engine.py`, `ml/` |
+| Triggers: competing offer, salary concern, radio silence, negative sentiment, missed meeting, uncertainty, counter-offer, positive engagement (negation-aware) | `core/trigger_detector.py` |
+| Prescriptive actions: peer call, manager welcome, HR compensation review… | `core/recommendation_engine.py` |
+| Tool-using agent (13 tools, execution trace, human-approval gate) | `core/agent.py` |
+| Empathetic manager email + 6 other message types, 4 tones | `core/communication_generator.py` |
+| Counter-offer simulator (**illustrative**, not calibrated) | `core/counteroffer_simulator.py` |
+| Streamlit UI, 9 pages | `app.py`, `ui/` |
+| SQLite persistence + audit log | `database/` |
 
 ## Run locally
-
 ```bash
-python -m venv .venv
-source .venv/bin/activate       # Windows: .venv\\Scripts\\activate
+git clone <YOUR-NEW-REPO-URL> hireguard-ai && cd hireguard-ai
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py
 ```
+First launch builds the SQLite DB from `datasets/`, trains the model (~10 s) if `models/hireguard_model.joblib` is absent, and back-fills risk history.
 
-On first launch, the application initializes its database from the included synthetic datasets and trains a model if a compatible saved model is not available.
+Regenerate data / retrain / test:
+```bash
+python data/generate_dataset.py          # datasets/*.csv (1,000 candidates, ~10k interactions, seed 42)
+python -m ml.train_model                 # models/model_metadata.json (real, computed metrics)
+python -m pytest -q                      # 71 tests
+```
 
-## Tests
+## Optional LLM (never required)
+Without a key the app runs in an explicitly labelled **rule-based fallback**. To enable an LLM set env vars or Streamlit secrets:
+```
+LLM_PROVIDER = "openai"        # or "anthropic"; "openai" works with any OpenAI-compatible endpoint
+LLM_MODEL    = "<model name>"
+LLM_API_KEY  = "<key>"
+LLM_BASE_URL = ""              # optional
+```
+The LLM only (a) classifies the question, (b) phrases a summary whose numbers are verified against the data, (c) polishes email drafts.
+It never produces probabilities and never changes stored data. Candidate messages are treated as untrusted (injection-looking text is withheld).
+
+## Deploy on Streamlit Community Cloud
+1. Create a **new empty GitHub repo**, then push this folder (see below).
+2. Go to https://share.streamlit.io → **New app** → choose the repo, branch `main`, main file `app.py`.
+3. (Optional) *Advanced settings → Secrets*: paste the `LLM_*` values above in TOML.
+4. Deploy and open the URL.
 
 ```bash
-python -m pytest -q
+git remote add origin https://github.com/<you>/<new-repo>.git
+git branch -M main && git push -u origin main
 ```
+**Persistence note:** Streamlit Cloud's disk is ephemeral. The SQLite DB (approvals, drafts) resets when the app restarts/redeploys. Fine for a demo; use a hosted DB for production.
+**Limits:** uploads capped at 50 MB (`.streamlit/config.toml`); free tier has ~1 GB RAM.
 
-## Optional LLM configuration
+## Responsible AI
+Human approval for every consequential action (the agent *cannot* approve – enforced in code and tested) · no demographic features · outcome columns excluded to prevent leakage ·
+probability ≠ confidence · refuses predictions with < 3 interactions · deletion of candidate data supported and audit-logged · no secrets in the repo.
 
-Configure these as environment variables or Streamlit secrets. Never commit API keys.
-
-```toml
-LLM_PROVIDER = "anthropic" # or "openai"
-LLM_MODEL = "your-model-id"
-LLM_API_KEY = "your-key"
-# LLM_BASE_URL = "" # optional
-```
-
-The LLM is used for language tasks only; it does not generate risk probabilities or independently approve actions.
-
-## Deploy to Streamlit Community Cloud
-
-1. Open https://share.streamlit.io and sign in with the GitHub account that owns this repository.
-2. Choose **New app**, select this repository and branch `main`.
-3. Set the main file path to `app.py`.
-4. Add optional `LLM_*` values under **Advanced settings → Secrets**.
-5. Deploy and verify the generated app URL.
-
-**Persistence note:** Streamlit Community Cloud local storage is not durable across restarts/redeployments. The SQLite database is suitable for a demo, not production persistence; use a hosted database for production.
-
-## Responsible-use notes
-
-This is a decision-support demo, not an automated hiring or rejection system. Keep a human in the loop, validate on representative real-world data before operational use, and do not interpret model associations as causal explanations.
-
-See `docs/` for architecture, methodology, demo script, and testing notes.
+See `docs/` for architecture, methodology, testing and a demo script.
